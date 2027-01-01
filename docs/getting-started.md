@@ -9,6 +9,8 @@ You will run a server, then add each machine whose agents you want to use (a **d
 
 To keep the server off the internet, [use Tailscale](self-hosting.md#tailscale), then continue from step 3.
 
+Just want a look first? Run `docker run -d --name volery -p 127.0.0.1:7878:7878 -v volery-data:/data ghcr.io/hdbz1/volery`, open `http://localhost:7878` on that machine, and continue from step 3. That works for one machine only: other machines and phones need HTTPS.
+
 ## 2. Start the server
 
 On the Linux machine, with your own domain:

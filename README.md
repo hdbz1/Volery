@@ -13,6 +13,20 @@ Look after all your machines with the AI agents already on them. Ask once about 
 - No open ports or SSH. Each machine runs `voleryd`, which connects out to your server.
 - The server can't read your chats. See [security](docs/security.md).
 
+![An agent on a machine called NAS asks before running a high-risk command, with buttons to allow it once, allow it for this chat, always allow it, or deny it](docs/img/approval.jpg)
+
+Volery is new (0.1) and built by one person. It works day to day, but it has had [no independent security audit](docs/security.md) yet.
+
+## Try it on one machine
+
+Two minutes, no domain name. You need Docker (or Podman) and an agent such as Claude Code on the same machine.
+
+```bash
+docker run -d --name volery -p 127.0.0.1:7878:7878 -v volery-data:/data ghcr.io/hdbz1/volery
+```
+
+Open `http://localhost:7878`, create an account, then choose **Devices → Add device** and run the command it shows in a terminal on the same machine. It now appears as a device you can chat with. To reach it from your phone or add other machines, set it up properly as below.
+
 ## Get started
 
 You need a Linux machine with Docker, a domain name pointing at it, and ports 80 and 443 open. For Tailscale or running without Docker, see [Self-hosting](docs/self-hosting.md).
