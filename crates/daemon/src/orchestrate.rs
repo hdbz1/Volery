@@ -350,6 +350,8 @@ impl Daemon {
                 child.last_message = text.clone();
                 child.current.push_str(&text);
             }
+            // A call's record from when it started: its record when it's over says what it did.
+            Payload::ToolCall { status, .. } if role == Role::Device && matches!(status.as_str(), "pending" | "in_progress") => {}
             // A subagent's tool calls: only the files they changed (its summary is its tool call's output).
             Payload::ToolCall { diffs, parent: Some(_), .. } if role == Role::Device => {
                 child.files.extend(diffs.iter().map(|d| d.path.clone()));

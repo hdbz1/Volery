@@ -45,6 +45,8 @@ fn path(dir: &Path) -> PathBuf {
 /// summary of the approval request `PermissionResolved` refers to.
 pub fn entry_for(payload: &Payload, asked: Option<&str>) -> Option<(String, String, String, String)> {
     match payload {
+        // A call is logged once, when it's over (its record from when it started isn't).
+        Payload::ToolCall { status, .. } if matches!(status.as_str(), "pending" | "in_progress") => None,
         Payload::ToolCall { kind, status, input, diffs, title, .. } => {
             let kind = match kind.as_str() {
                 "execute" => "command",

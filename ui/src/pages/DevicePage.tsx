@@ -26,7 +26,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { Attachment } from "../generated/Attachment";
-import { ChatChanges, ChatItems, Composer, KeepDraft, type Resend, sendPrompt, clearDraft, savedDraft } from "../components/Chat";
+import { ChatItems, Composer, KeepDraft, type Resend, sendPrompt, clearDraft, savedDraft } from "../components/Chat";
 import { ChangesPanel, FolderPicker } from "../components/DeviceTools";
 import { BackButton } from "../components/BackButton";
 import { SignIn } from "../components/SignIn";
@@ -958,7 +958,6 @@ export function SessionView({ session, compactHeader, embedded }: { session: Ses
             )}
           >
             <ChatItems session={session} agentName={name} onResend={embedded ? undefined : resend} />
-            <ChatChanges session={session} />
           </div>
         </div>
         {embedded ? (

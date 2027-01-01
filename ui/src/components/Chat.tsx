@@ -25,8 +25,6 @@ import {
   Terminal,
   X,
   SlidersHorizontal,
-  ChevronDown,
-  ClipboardList,
 } from "lucide-react";
 import type { AgentInfo } from "../generated/AgentInfo";
 import { labelChoices, optionName, rank } from "../lib/agentOptions";
@@ -37,7 +35,7 @@ import { lineDiff } from "../lib/diff";
 import { highlight } from "../lib/highlight";
 import { core } from "../core";
 import type { Payload } from "../generated/Payload";
-import { type Item, type SessionState, discardFailed, getState, retrySend, toast, useStore } from "../lib/store";
+import { type Item, type SessionState, discardFailed, getState, retrySend, toast, toolOver, useStore } from "../lib/store";
 import { Markdown } from "./Markdown";
 import { isPhone, isTouch } from "../lib/ios";
 import { withdrawnReason } from "./uiLogic";
@@ -785,8 +783,26 @@ function groupSubagents(shown: Item[]): { top: Item[]; steps: Map<string, Item[]
 
 export function ChatItems({ session, agentName, onResend }: { session: SessionState; agentName: string; onResend?: Resend }) {
   const waiting = session.items.some((i) => i.kind === "permission" && i.state === "pending");
-  // Durable records, then what's streaming in for the current turn.
-  const shown = session.live.length ? [...session.items, ...session.live] : session.items;
+  // Durable records, then what's streaming in for the current turn. A call
+  // that's still running already has its place among the records: what
+  // streams in for it is shown there, not at the end.
+  const merged = useMemo(() => {
+    if (!session.live.length) return session.items;
+    const running = new Map(session.live.flatMap((i) => (i.kind === "tool" ? [[i.toolCallId, i] as const] : [])));
+    const placed = new Set<string>();
+    const items = session.items.map((i) => {
+      const now = i.kind === "tool" ? running.get(i.toolCallId) : undefined;
+      if (i.kind !== "tool" || !now || toolOver(i.status)) return i;
+      placed.add(i.toolCallId);
+      return { ...now, id: i.id, at: i.at };
+    });
+    return [...items, ...session.live.filter((i) => !(i.kind === "tool" && placed.has(i.toolCallId)))];
+  }, [session.items, session.live]);
+  // Nothing runs in a chat that isn't working: a call that never finished was cut off.
+  const shown = useMemo(
+    () => (session.status === "working" ? merged : merged.map((i) => (i.kind === "tool" && !toolOver(i.status) ? { ...i, status: "cancelled" } : i))),
+    [merged, session.status],
+  );
   // After a failed turn (an error since your last message): offer to send it again.
   let mine = -1;
   for (let i = shown.length - 1; i >= 0 && mine < 0; i--) if (shown[i].kind === "user" && (shown[i] as { mine: boolean }).mine) mine = i;
@@ -1293,69 +1309,6 @@ export function Composer({
           </Button>
         )}
       </div>
-    </div>
-  );
-}
-
-/** What a chat changed on the device: files edited, deleted or moved, and commands run (once it's not working). */
-export function ChatChanges({ session }: { session: SessionState }) {
-  const [open, setOpen] = useState(false);
-  if (session.status === "working") return null;
-  const done = session.items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool" && i.status === "completed");
-  const files = new Map<string, string>();
-  const commands: string[] = [];
-  for (const t of done) {
-    const input = (t.input ?? {}) as Record<string, unknown>;
-    if (t.toolKind === "execute") {
-      const c = input.command;
-      commands.push(typeof c === "string" ? c : Array.isArray(c) ? c.join(" ") : t.title);
-    } else if (t.toolKind === "edit" || t.toolKind === "delete" || t.toolKind === "move") {
-      const verb = t.toolKind === "edit" ? "edited" : t.toolKind === "delete" ? "deleted" : "moved";
-      const paths = t.diffs.length ? t.diffs.map((d) => d.path) : [String(input.path ?? input.file_path ?? input.abs_path ?? t.title)];
-      for (const p of paths) files.set(p, verb);
-    }
-  }
-  if (!files.size && !commands.length) return null;
-  const count = (verb: string) => [...files.values()].filter((v) => v === verb).length;
-  const parts = [
-    (session.oldest ?? 0) > 0 && "in the messages loaded so far",
-    count("edited") && `${count("edited")} file${count("edited") === 1 ? "" : "s"} edited`,
-    count("deleted") && `${count("deleted")} deleted`,
-    count("moved") && `${count("moved")} moved`,
-    commands.length && `${commands.length} command${commands.length === 1 ? "" : "s"} run`,
-  ].filter(Boolean);
-  return (
-    <div className="ml-[42px] rounded-xl border border-border bg-surface phone:ml-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13.5px]">
-        <ClipboardList className="size-4 shrink-0 text-muted" />
-        <span className="font-medium text-fg">What this chat changed</span>
-        <span className="min-w-0 flex-1 truncate text-muted">{parts.join(" · ")}</span>
-        <ChevronDown className={clsx("size-4 shrink-0 text-muted transition-transform", open && "rotate-180")} />
-      </button>
-      {open && (
-        <div className="flex flex-col gap-3 border-t border-border px-4 py-3">
-          {files.size > 0 && (
-            <ul className="flex flex-col gap-1">
-              {[...files].map(([p, verb]) => (
-                <li key={p} className="flex items-baseline gap-2 text-[13px]">
-                  <span className={clsx("w-14 shrink-0 text-[12px]", verb === "deleted" ? "text-danger" : "text-muted")}>{verb}</span>
-                  <code className="min-w-0 break-all text-fg">{p}</code>
-                </li>
-              ))}
-            </ul>
-          )}
-          {commands.length > 0 && (
-            <ul className="flex flex-col gap-1">
-              {commands.map((c, i) => (
-                <li key={i} className="flex items-baseline gap-2 text-[13px]">
-                  <span className="w-14 shrink-0 text-[12px] text-muted">ran</span>
-                  <code className="min-w-0 break-all text-fg">{c}</code>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
     </div>
   );
 }

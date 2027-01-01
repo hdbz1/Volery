@@ -55,7 +55,7 @@ How "both" stays realistic:
 ### 1.4 What the interface leads with
 - **One box to ask**, about one device, several or all. Several devices make a task; the host is picked automatically.
 - **Devices as a health overview:** disk, memory, failed services, pending updates, uptime, agents signed in, with "Ask an agent about this" on each problem, and a **Needs attention** list in the inbox.
-- **Activity log per device** (commands run, files changed, approvals, by which chat) and a **changes summary** at the end of each chat.
+- **Activity log per device** (commands run, files changed, approvals, by which chat).
 - **Scheduled checks** that run on the device, read-only, and notify only when they find a problem.
 - **Risk presets** per device (careful, balanced, trusting) and **read-only chats**.
 - Coding (workspaces, diffs, PRs) one level down.

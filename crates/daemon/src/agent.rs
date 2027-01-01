@@ -251,6 +251,21 @@ impl Compactor {
                 let mut t = Tool { status: "pending".into(), kind: "other".into(), input: Value::Null, ..Default::default() };
                 Self::merge(&mut t, u);
                 let done = matches!(t.status.as_str(), "completed" | "failed");
+                // A record where the call starts, so it keeps its place among
+                // the replies around it; its record when it finishes (same id)
+                // replaces this one in the chat.
+                if !done {
+                    out.push(Payload::ToolCall {
+                        tool_call_id: id.clone(),
+                        title: t.title.clone(),
+                        kind: t.kind.clone(),
+                        status: t.status.clone(),
+                        input: t.input.clone(),
+                        output: String::new(),
+                        diffs: vec![],
+                        parent: t.parent.clone(),
+                    });
+                }
                 self.tools.insert(id.clone(), t);
                 self.order.push(id.clone());
                 if done {
@@ -1003,7 +1018,10 @@ mod tests {
         assert!(c.on_update(&chunk("Checking ")).is_empty());
         assert!(c.on_update(&chunk("disks.")).is_empty());
         let r = c.on_update(&json!({"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run", "kind": "execute", "status": "pending", "rawInput": {"command": "df -h"}}));
-        assert_eq!(r, vec![Payload::AgentMessage { parent: None, text: "Checking disks.".into() }]);
+        // The reply so far, then the call where it starts.
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0], Payload::AgentMessage { parent: None, text: "Checking disks.".into() });
+        assert!(matches!(&r[1], Payload::ToolCall { tool_call_id, status, output, .. } if tool_call_id == "t1" && status == "pending" && output.is_empty()));
         assert!(c.on_update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "in_progress"})).is_empty());
         let r = c.on_update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "/ 91%"}}]}));
         assert!(matches!(&r[..], [Payload::ToolCall { status, output, .. }] if status == "completed" && output == "/ 91%"));
@@ -1028,13 +1046,17 @@ mod tests {
         };
         c.on_update(&say("Splitting the work.", None));
         let r = c.on_update(&json!({"sessionUpdate": "tool_call", "toolCallId": "task1", "title": "Find callers", "kind": "think", "status": "in_progress", "rawInput": {"subagent_type": "Explore"}}));
-        assert_eq!(r, vec![Payload::AgentMessage { parent: None, text: "Splitting the work.".into() }]);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0], Payload::AgentMessage { parent: None, text: "Splitting the work.".into() });
+        assert!(matches!(&r[1], Payload::ToolCall { tool_call_id, status, .. } if tool_call_id == "task1" && status == "in_progress"));
         // Interleaved: the subagent's notes don't land in the agent's reply.
         assert!(c.on_update(&say("Searching ", Some("task1"))).is_empty());
         assert!(c.on_update(&say("Still thinking", None)).is_empty());
         assert!(c.on_update(&say("src/.", Some("task1"))).is_empty());
         let r = c.on_update(&json!({"sessionUpdate": "tool_call", "toolCallId": "g1", "title": "grep", "kind": "search", "status": "pending", "_meta": meta("task1")}));
-        assert_eq!(r, vec![Payload::AgentMessage { parent: Some("task1".into()), text: "Searching src/.".into() }]);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0], Payload::AgentMessage { parent: Some("task1".into()), text: "Searching src/.".into() });
+        assert!(matches!(&r[1], Payload::ToolCall { tool_call_id, parent: Some(p), status, .. } if tool_call_id == "g1" && p == "task1" && status == "pending"));
         let r = c.on_update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "g1", "status": "completed", "_meta": meta("task1")}));
         assert!(matches!(&r[..], [Payload::ToolCall { tool_call_id, parent: Some(p), .. }] if tool_call_id == "g1" && p == "task1"));
         c.on_update(&say("Found 3.", Some("task1")));

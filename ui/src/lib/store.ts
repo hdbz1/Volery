@@ -91,7 +91,11 @@ export type Item =
   | { kind: "note"; id: string; text: string; tone: "muted" | "error" };
 
 /** An item with its position in the session (record index; own unsent messages get fractions). */
-type Placed = { idx: number; item: Item };
+/** `src`: the newest record an item was built from, when that isn't the one that gave it its place. */
+type Placed = { idx: number; item: Item; src?: number };
+
+/** A tool call that's over (its record won't change again). */
+export const toolOver = (status: string) => status !== "pending" && status !== "in_progress";
 
 export interface SessionState {
   id: string;
@@ -629,11 +633,11 @@ function applyLive(items: Item[], u: Record<string, unknown>, at: number) {
 }
 
 /** Places `item` at record position `idx`, keeping the list ordered. */
-function place(sess: SessionState, idx: number, item: Item) {
+function place(sess: SessionState, idx: number, item: Item, src?: number) {
   const p = sess.placed;
   let i = p.length;
   while (i > 0 && p[i - 1].idx > idx) i--;
-  p.splice(i, 0, { idx, item });
+  p.splice(i, 0, src === undefined || src === idx ? { idx, item } : { idx, item, src });
 }
 
 function findPermission(sess: SessionState, requestId: string): number {
@@ -833,8 +837,8 @@ function onSessionEnvelope(ev: CoreEvent) {
         place(sess, idx, { kind: "thought", id: nid(), text: p.text, at, parent: p.parent });
         dropLive((i) => i.kind === "thought" && i.parent === p.parent);
         break;
-      case "tool_call":
-        place(sess, idx, {
+      case "tool_call": {
+        const tool: Extract<Item, { kind: "tool" }> = {
           parent: p.parent,
           at,
           kind: "tool",
@@ -846,9 +850,26 @@ function onSessionEnvelope(ev: CoreEvent) {
           input: p.input,
           output: p.output,
           diffs: p.diffs.map((d) => ({ path: d.path, oldText: d.old_text, newText: d.new_text })),
-        });
-        dropLive((i) => i.kind === "tool" && i.toolCallId === p.tool_call_id);
+        };
+        // A call has a record where it starts and another when it's over: one
+        // item, at the place of the first, showing the newest.
+        let j = sess.placed.length - 1;
+        while (j >= 0 && !(sess.placed[j].item.kind === "tool" && (sess.placed[j].item as typeof tool).toolCallId === tool.toolCallId)) j--;
+        const old = j >= 0 ? sess.placed[j] : undefined;
+        const was = old?.item as typeof tool | undefined;
+        const oldSrc = old ? (old.src ?? old.idx) : -1;
+        // The same call: one that was still running, or (older messages loading) the start of one we know is over.
+        // An agent that uses an id again for a later call gets a new item.
+        if (!old || !was || (toolOver(was.status) && !(!toolOver(tool.status) && idx < oldSrc))) place(sess, idx, tool);
+        else {
+          const newer = toolOver(tool.status) !== toolOver(was.status) ? toolOver(tool.status) : idx > oldSrc;
+          sess.placed.splice(j, 1);
+          place(sess, Math.min(old.idx, idx), newer ? { ...tool, id: was.id, at: idx < old.idx ? tool.at : was.at } : was, Math.max(oldSrc, idx));
+        }
+        // While it runs, what streams in (its output so far) is shown in its place.
+        if (toolOver(tool.status)) dropLive((i) => i.kind === "tool" && i.toolCallId === p.tool_call_id);
         break;
+      }
       case "plan":
         place(sess, idx, { kind: "plan", id: nid(), at, entries: p.entries });
         dropLive((i) => i.kind === "plan");

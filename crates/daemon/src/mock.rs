@@ -199,6 +199,23 @@ async fn run_prompt(out: Out, waiters: Waiters, next: Arc<AtomicU64>, cancelled:
         }
     }
 
+    // A long command that's still going while the agent says more and runs another.
+    if lower.contains("overlap") {
+        update(&out, &sid, json!({"sessionUpdate": "tool_call", "toolCallId": "long-1", "title": "Run command", "kind": "execute", "status": "in_progress", "rawInput": {"command": "apt-get update"}})).await;
+        if !say(&out, &sid, "The package lists are refreshing. Meanwhile, the kernel:", &cancelled, delay).await {
+            return "cancelled";
+        }
+        update(&out, &sid, json!({"sessionUpdate": "tool_call", "toolCallId": "quick-1", "title": "Run command", "kind": "execute", "status": "in_progress", "rawInput": {"command": "uname -r"}})).await;
+        update(&out, &sid, json!({"sessionUpdate": "tool_call_update", "toolCallId": "quick-1", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "6.12.0 (mock)"}}]})).await;
+        if !say(&out, &sid, "That's current.", &cancelled, 400).await {
+            return "cancelled";
+        }
+        update(&out, &sid, json!({"sessionUpdate": "tool_call_update", "toolCallId": "long-1", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "(mock) All package lists are up to date."}}]})).await;
+        if !say(&out, &sid, "\n\nNothing to update.", &cancelled, delay).await {
+            return "cancelled";
+        }
+    }
+
     if (lower.contains("markdown") || lower.contains("format")) && !say(&out, &sid, MARKDOWN_SAMPLE, &cancelled, delay).await {
         return "cancelled";
     }

@@ -86,8 +86,6 @@ A `policy.local.json` file on the device can make these rules stricter. The page
 
 Replies, code blocks and output have a **Copy** button on hover. **Show earlier messages** loads older ones. In a chat with a folder (that isn't a workspace), **Changes** shows the folder's uncommitted changes.
 
-A chat that changed something ends with **What this chat changed**: the files edited, deleted or moved and the commands run.
-
 ### See what agents changed on a device
 
 Open the device and choose **Changes**: the files agents edited, deleted or moved there, and anything that failed or was refused, by day, with a link to the chat. **Everything** also lists every command they ran. The device keeps the newest 2,000 entries itself, so this covers chats and tasks nobody opened.
