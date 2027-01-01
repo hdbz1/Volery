@@ -38,6 +38,11 @@ icons=$(mktemp -d)
 cargo tauri icon icons/icon-source.png --ios-color '#7aa2ff' --output "$icons"
 cp "$icons"/ios/*.png gen/apple/Assets.xcassets/AppIcon.appiconset/
 rm -rf "$icons"
+# Tauri's project doesn't name the app icon, so Xcode would leave it out.
+sed -i '' 's/^\( *\)PRODUCT_NAME: .*/&\
+\1ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon/' gen/apple/project.yml
+grep -q ASSETCATALOG_COMPILER_APPICON_NAME gen/apple/project.yml || { echo "error: couldn't set the app icon in gen/apple/project.yml" >&2; exit 1; }
+xcodegen generate --spec gen/apple/project.yml
 
 case $mode in
   xcode)
