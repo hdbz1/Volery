@@ -277,7 +277,7 @@ const KNOWN: &[Known] = &[
         id: "claude-code",
         name: "Claude Code",
         acp: &[&["claude-agent-acp"]],
-        npm: Some(Npm { needs: "claude", package: "@agentclientprotocol/claude-agent-acp@0.117.1" }),
+        npm: Some(Npm { needs: "claude", package: "@agentclientprotocol/claude-agent-acp@0.120.1" }),
         login: &[&["claude", "auth", "login"]],
         status: &[&["claude", "auth", "status"]],
     },
@@ -285,7 +285,7 @@ const KNOWN: &[Known] = &[
         id: "codex",
         name: "Codex",
         acp: &[&["codex-acp"]],
-        npm: Some(Npm { needs: "codex", package: "@agentclientprotocol/codex-acp@2.15.0" }),
+        npm: Some(Npm { needs: "codex", package: "@agentclientprotocol/codex-acp@2.18.0" }),
         login: &[&["codex", "login", "--device-auth"]],
         status: &[&["codex", "login", "status"]],
     },
@@ -609,6 +609,19 @@ pub fn load_caps() -> std::collections::HashMap<String, AgentCaps> {
 
 pub fn save_caps(caps: &std::collections::HashMap<String, AgentCaps>) {
     let _ = std::fs::write(caps_file(), serde_json::to_vec_pretty(caps).unwrap_or_default());
+}
+
+/// When each agent's models were last checked (Unix seconds), for the daily
+/// refresh. Forgotten when voleryd's version changes, so an update that
+/// brings a newer adapter shows that adapter's models soon after.
+pub fn load_caps_checked() -> std::collections::HashMap<String, u64> {
+    let v: Option<serde_json::Value> = std::fs::read(home().join("agent-caps-checked.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    v.filter(|v| v.get("version").and_then(|x| x.as_str()) == Some(env!("CARGO_PKG_VERSION"))).and_then(|v| serde_json::from_value(v.get("at")?.clone()).ok()).unwrap_or_default()
+}
+
+pub fn save_caps_checked(at: &std::collections::HashMap<String, u64>) {
+    let v = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "at": at });
+    let _ = std::fs::write(home().join("agent-caps-checked.json"), serde_json::to_vec_pretty(&v).unwrap_or_default());
 }
 
 /// Models and modes from an ACP `SessionControls` record.

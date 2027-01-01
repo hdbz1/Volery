@@ -151,6 +151,8 @@ Pick the **model** when you start a chat; **effort**, **mode** and other setting
 
 The model starts on the newest main model of the agent's provider: for Anthropic, the newest **Sonnet**; for others, the newest version of the model the agent picks itself (a newer `gpt-6.1-sol` over `gpt-6-sol`). A model you set up yourself, such as a local one, stays. The list marks it **(default)**. Pick another and Volery remembers it for that device.
 
+The list comes from the agent itself. The device asks each signed-in agent for it once a day (no prompt is sent, so nothing is spent) and whenever you start a chat, so new models and a new default show up on their own. For Claude Code and Codex the list also depends on the adapter version that Volery ships, so a brand-new model can need a Volery update first.
+
 Other settings start on the agent's own default, except that Volery starts some agents in a mode that asks you first:
 
 - **Claude Code** starts in **Auto** (Claude decides routine permissions itself). Choose **Manual** under **More options** to be asked every time. Chats a task starts use the settings picked for the task.

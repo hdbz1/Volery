@@ -236,6 +236,8 @@ pub(crate) struct Daemon {
     caps: HashMap<String, config::AgentCaps>,
     /// Short sessions started only to learn an agent's models: sid -> (agent, started).
     probes: HashMap<Id, (String, std::time::Instant)>,
+    /// When each agent's models were last checked (Unix seconds).
+    caps_checked: HashMap<String, u64>,
 }
 
 fn allow_key(kind: &str, summary: &str) -> String {
@@ -339,6 +341,7 @@ impl Daemon {
             signed_in: HashMap::new(),
             caps: config::load_caps(),
             probes: HashMap::new(),
+            caps_checked: config::load_caps_checked(),
         };
         d.load_push_subs();
         d.restore_sessions();
@@ -385,6 +388,11 @@ impl Daemon {
         if agent.is_empty() || (c.models.is_empty() && c.modes.is_empty()) {
             return;
         }
+        if first {
+            // A new chat reports the same thing a daily check would.
+            self.caps_checked.insert(agent.to_owned(), volery_core::now_ms() / 1000);
+            config::save_caps_checked(&self.caps_checked);
+        }
         let old = self.caps.get(agent);
         if !first {
             // Later reports carry the person's choices, not the agent's defaults.
@@ -430,6 +438,27 @@ impl Daemon {
                 self.probes.remove(&sid);
             }
             _ => {}
+        }
+    }
+
+    /// Once a day, starts one agent whose models haven't been checked since
+    /// (no prompt, nothing spent), so new models and a new default appear
+    /// without anyone starting a chat. One agent at a time.
+    fn refresh_stale_caps(&mut self) {
+        if self.sessiond.is_none() || !self.probes.is_empty() || self.restart_for_update {
+            return;
+        }
+        let now = volery_core::now_ms() / 1000;
+        let due = self.agents.iter().map(|a| a.id.clone()).find(|id| {
+            id != crate::byok::AGENT_ID && self.signed_in.get(id) != Some(&false) && now.saturating_sub(self.caps_checked.get(id).copied().unwrap_or(0)) >= 24 * 60 * 60
+        });
+        let Some(agent) = due else { return };
+        // Stamped before it answers: an agent that fails to start is tried again tomorrow, not every few minutes.
+        self.caps_checked.insert(agent.clone(), now);
+        config::save_caps_checked(&self.caps_checked);
+        match self.probe(&agent) {
+            Ok(()) => tracing::info!(agent, "checking the agent's models (daily)"),
+            Err(e) => tracing::debug!(agent, "daily model check skipped: {e}"),
         }
     }
 
@@ -1043,6 +1072,9 @@ impl Daemon {
                     }
                     if status_ticks % 5 == 2 {
                         self.close_deleted_chats().await;
+                    }
+                    if status_ticks % 5 == 3 {
+                        self.refresh_stale_caps();
                     }
                     if self.conn.is_some() {
                         self.run_due_schedules().await;
