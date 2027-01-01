@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "libredox"
-version = "0.1.25"
+version = "0.1.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
 dependencies = [
@@ -4710,7 +4710,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "volery-crypto"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "chacha20poly1305",
  "ed25519-dalek",
@@ -4729,7 +4729,7 @@ dependencies = [
 
 [[package]]
 name = "volery-desktop"
-version = "0.1.25"
+version = "0.1.26"
 dependencies = [
  "hex",
  "notify-rust",
